@@ -1,0 +1,66 @@
+# Copyright 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: gateway-api-crds-single-cluster
+manifests:
+  rawYaml:
+  - ../../../.cache/manifests/gateway-api-experimental-v1.5.1.yaml
+deploy:
+  kubeContext: kind-dsx-exchange
+  statusCheck: true
+  statusCheckDeadlineSeconds: 300
+  kubectl:
+    flags:
+      apply:
+      - --server-side
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: gateway-api-crds-csc
+manifests:
+  rawYaml:
+  - ../../../.cache/manifests/gateway-api-experimental-v1.5.1.yaml
+deploy:
+  kubeContext: kind-csc
+  statusCheck: true
+  statusCheckDeadlineSeconds: 300
+  kubectl:
+    flags:
+      apply:
+      - --server-side
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: gateway-api-crds-cpc-1
+manifests:
+  rawYaml:
+  - ../../../.cache/manifests/gateway-api-experimental-v1.5.1.yaml
+deploy:
+  kubeContext: kind-cpc-1
+  statusCheck: true
+  statusCheckDeadlineSeconds: 300
+  kubectl:
+    flags:
+      apply:
+      - --server-side
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: gateway-api-crds-cpc-2
+manifests:
+  rawYaml:
+  - ../../../.cache/manifests/gateway-api-experimental-v1.5.1.yaml
+deploy:
+  kubeContext: kind-cpc-2
+  statusCheck: true
+  statusCheckDeadlineSeconds: 300
+  kubectl:
+    flags:
+      apply:
+      - --server-side

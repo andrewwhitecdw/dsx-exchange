@@ -4,11 +4,50 @@
 apiVersion: skaffold/v4beta14
 kind: Config
 metadata:
-  name: keycloak-operator
+  name: keycloak-operator-single-cluster
 manifests:
   kustomize:
     paths:
-      - operator
+    - ../keycloak/operator
+    buildArgs:
+    - --load-restrictor=LoadRestrictionsNone
+deploy:
+  kubeContext: kind-dsx-exchange
+  statusCheck: true
+  statusCheckDeadlineSeconds: 300
+  kubectl: {}
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: keycloak-single-cluster
+requires:
+- configs:
+  - keycloak-operator-single-cluster
+- path: ../sites/skaffold.yaml
+  configs:
+  - site-csc-single-cluster
+manifests:
+  rawYaml:
+  - ../keycloak/realm-import.yaml
+  - ../keycloak/keycloak.yaml
+  - ../keycloak/httproute.yaml
+deploy:
+  kubeContext: kind-dsx-exchange
+  statusCheck: true
+  statusCheckDeadlineSeconds: 600
+  kubectl: {}
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: keycloak-operator-csc
+manifests:
+  kustomize:
+    paths:
+    - ../keycloak/operator
+    buildArgs:
+    - --load-restrictor=LoadRestrictionsNone
 deploy:
   kubeContext: kind-csc
   statusCheck: true
@@ -18,18 +57,18 @@ deploy:
 apiVersion: skaffold/v4beta14
 kind: Config
 metadata:
-  name: keycloak
+  name: keycloak-csc
 requires:
-  - configs:
-      - keycloak-operator
-  - path: ../envoy-gateway/skaffold.yaml
-    configs:
-      - envoy-gateway-config-csc
+- configs:
+  - keycloak-operator-csc
+- path: ../sites/skaffold.yaml
+  configs:
+  - site-csc-multi-cluster
 manifests:
   rawYaml:
-    - realm-import.yaml
-    - keycloak.yaml
-    - httproute.yaml
+  - ../keycloak/realm-import.yaml
+  - ../keycloak/keycloak.yaml
+  - ../keycloak/httproute.yaml
 deploy:
   kubeContext: kind-csc
   statusCheck: true

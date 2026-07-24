@@ -1,19 +1,23 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Copyright 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
 
-set -e
+set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-KIND_CONFIG_DIR="${KIND_CONFIG_DIR:-${PROJECT_ROOT}/infra/kind}"
+runtime_dir="$(mktemp -d)"
+trap 'rm -rf "${runtime_dir}"' EXIT
 
 # Check prerequisites
 command -v kind >/dev/null 2>&1 || { echo "ERROR: kind is required but not installed" >&2; exit 1; }
 command -v kubectl >/dev/null 2>&1 || { echo "ERROR: kubectl is required but not installed" >&2; exit 1; }
 command -v docker >/dev/null 2>&1 || { echo "ERROR: docker is required but not installed" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required but not installed" >&2; exit 1; }
+if [[ -n "${KIND_DIND_SERVICE_HOST:-}" ]]; then
+  command -v yq >/dev/null 2>&1 || { echo "ERROR: yq is required for Kind in Docker CI" >&2; exit 1; }
+fi
 
 # Ensure Kind Docker network uses 172.18.0.0/16 subnet
 echo "Configuring Kind Docker network..."
@@ -47,11 +51,10 @@ if [ "$KIND_NETWORK_EXISTS" = false ]; then
     kind
 fi
 
-echo "Creating clusters in parallel..."
-
 create_cluster() {
   local cluster_name=$1
   local config_file=$2
+  local kubeconfig="${runtime_dir}/${cluster_name}.kubeconfig"
 
   if [ ! -f "${config_file}" ]; then
     echo "ERROR: Kind config not found: ${config_file}" >&2
@@ -62,39 +65,76 @@ create_cluster() {
     echo "${cluster_name} already exists, skipping"
   else
     echo "Creating ${cluster_name}..."
-    kind create cluster --config "${config_file}"
+    if [[ -z "${KIND_DIND_SERVICE_HOST:-}" ]]; then
+      kind create cluster --config "${config_file}" --kubeconfig "${kubeconfig}"
+    else
+      kind create cluster --kubeconfig "${kubeconfig}" --config=<(yq eval '
+        .networking.apiServerAddress = "0.0.0.0" |
+        (.nodes[] | select(.role == "control-plane").kubeadmConfigPatches) += [
+          "kind: ClusterConfiguration\napiServer:\n  certSANs:\n    - " +
+          strenv(KIND_DIND_SERVICE_HOST) + "\n"
+        ]
+      ' "${config_file}")
+    fi
   fi
 }
 
+wait_for_jobs() {
+  local failed=false
+
+  for pid in "$@"; do
+    if ! wait "${pid}"; then
+      failed=true
+    fi
+  done
+
+  [[ "${failed}" == "false" ]]
+}
+
+if [[ "${MULTI_CLUSTER:-0}" == "1" ]]; then
+  clusters=(csc cpc-1 cpc-2)
+else
+  clusters=(dsx-exchange)
+fi
+
+while IFS= read -r existing_cluster; do
+  [[ -z "${existing_cluster}" ]] && continue
+  selected=false
+  for cluster in "${clusters[@]}"; do
+    if [[ "${existing_cluster}" == "${cluster}" ]]; then
+      selected=true
+      break
+    fi
+  done
+  if [[ "${selected}" == "false" ]]; then
+    echo "ERROR: Kind cluster '${existing_cluster}' conflicts with the selected topology" >&2
+    echo "Run 'make clean' before switching topology." >&2
+    exit 1
+  fi
+done < <(kind get clusters 2>/dev/null || true)
+
 pids=()
+for cluster in "${clusters[@]}"; do
+  create_cluster "${cluster}" "${PROJECT_ROOT}/infra/kind/${cluster}.yaml" &
+  pids+=("$!")
+done
+wait_for_jobs "${pids[@]}"
 
-# Create all clusters in parallel
-create_cluster "csc" "${KIND_CONFIG_DIR}/csc.yaml" &
-pids+=("$!")
-create_cluster "cpc-1" "${KIND_CONFIG_DIR}/cpc-1.yaml" &
-pids+=("$!")
-create_cluster "cpc-2" "${KIND_CONFIG_DIR}/cpc-2.yaml" &
-pids+=("$!")
-
-# Wait for all cluster creations to complete
-for pid in "${pids[@]}"; do
-  wait "${pid}"
+for cluster in "${clusters[@]}"; do
+  kind export kubeconfig --name "${cluster}" >/dev/null
+  if [[ -n "${KIND_DIND_SERVICE_HOST:-}" ]]; then
+    api_port="$(yq -er '.networking.apiServerPort' "${PROJECT_ROOT}/infra/kind/${cluster}.yaml")"
+    kubectl config set-cluster "kind-${cluster}" \
+      --server="https://${KIND_DIND_SERVICE_HOST}:${api_port}" >/dev/null
+  fi
 done
 
-# Wait for all clusters to be ready (in parallel)
-echo "Waiting for clusters to be ready..."
 pids=()
-kubectl wait --for=condition=Ready nodes --all --timeout=2m --context "kind-csc" &
-pids+=("$!")
-kubectl wait --for=condition=Ready nodes --all --timeout=2m --context "kind-cpc-1" &
-pids+=("$!")
-kubectl wait --for=condition=Ready nodes --all --timeout=2m --context "kind-cpc-2" &
-pids+=("$!")
-
-for pid in "${pids[@]}"; do
-  wait "${pid}"
+for cluster in "${clusters[@]}"; do
+  kubectl wait --for=condition=Ready nodes --all --timeout=2m --context "kind-${cluster}" &
+  pids+=("$!")
 done
+wait_for_jobs "${pids[@]}"
 
 echo "Clusters created successfully"
-
-"${SCRIPT_DIR}/setup-local-registry.sh"
+KIND_CLUSTERS="${clusters[*]}" "${SCRIPT_DIR}/setup-local-registry.sh"

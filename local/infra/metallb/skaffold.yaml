@@ -4,31 +4,63 @@
 apiVersion: skaffold/v4beta14
 kind: Config
 metadata:
-  name: metallb-csc
-.metallbHelm: &metallb_helm
-  releases:
+  name: metallb-single-cluster
+deploy:
+  kubeContext: kind-dsx-exchange
+  statusCheck: true
+  statusCheckDeadlineSeconds: 600
+  helm:
+    releases:
     - name: metallb
-      remoteChart: metallb
-      repo: https://metallb.github.io/metallb
-      version: 0.15.2
+      chartPath: ../../../.cache/helm/metallb-0.15.2.tgz
       namespace: metallb-system
       createNamespace: true
+      skipBuildDependencies: true
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: metallb-config-single-cluster
+requires:
+- configs:
+  - metallb-single-cluster
+manifests:
+  rawYaml:
+  - ../sites/csc/address-pools.yaml
+  - ../sites/cpc-1/address-pools.yaml
+  - ../sites/cpc-2/address-pools.yaml
+deploy:
+  kubeContext: kind-dsx-exchange
+  statusCheck: true
+  statusCheckDeadlineSeconds: 180
+  kubectl: {}
+---
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: metallb-csc
 deploy:
   kubeContext: kind-csc
   statusCheck: true
   statusCheckDeadlineSeconds: 600
-  helm: *metallb_helm
+  helm:
+    releases:
+    - name: metallb
+      chartPath: ../../../.cache/helm/metallb-0.15.2.tgz
+      namespace: metallb-system
+      createNamespace: true
+      skipBuildDependencies: true
 ---
 apiVersion: skaffold/v4beta14
 kind: Config
 metadata:
   name: metallb-config-csc
 requires:
-  - configs:
-      - metallb-csc
+- configs:
+  - metallb-csc
 manifests:
   rawYaml:
-    - csc-pool.yaml
+  - ../sites/csc/address-pools.yaml
 deploy:
   kubeContext: kind-csc
   statusCheck: true
@@ -43,18 +75,24 @@ deploy:
   kubeContext: kind-cpc-1
   statusCheck: true
   statusCheckDeadlineSeconds: 600
-  helm: *metallb_helm
+  helm:
+    releases:
+    - name: metallb
+      chartPath: ../../../.cache/helm/metallb-0.15.2.tgz
+      namespace: metallb-system
+      createNamespace: true
+      skipBuildDependencies: true
 ---
 apiVersion: skaffold/v4beta14
 kind: Config
 metadata:
   name: metallb-config-cpc-1
 requires:
-  - configs:
-      - metallb-cpc-1
+- configs:
+  - metallb-cpc-1
 manifests:
   rawYaml:
-    - cpc-1-pool.yaml
+  - ../sites/cpc-1/address-pools.yaml
 deploy:
   kubeContext: kind-cpc-1
   statusCheck: true
@@ -69,18 +107,24 @@ deploy:
   kubeContext: kind-cpc-2
   statusCheck: true
   statusCheckDeadlineSeconds: 600
-  helm: *metallb_helm
+  helm:
+    releases:
+    - name: metallb
+      chartPath: ../../../.cache/helm/metallb-0.15.2.tgz
+      namespace: metallb-system
+      createNamespace: true
+      skipBuildDependencies: true
 ---
 apiVersion: skaffold/v4beta14
 kind: Config
 metadata:
   name: metallb-config-cpc-2
 requires:
-  - configs:
-      - metallb-cpc-2
+- configs:
+  - metallb-cpc-2
 manifests:
   rawYaml:
-    - cpc-2-pool.yaml
+  - ../sites/cpc-2/address-pools.yaml
 deploy:
   kubeContext: kind-cpc-2
   statusCheck: true

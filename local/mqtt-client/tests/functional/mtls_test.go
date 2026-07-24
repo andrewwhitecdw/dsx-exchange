@@ -37,7 +37,7 @@ func getTCPBrokerURL() string {
 func getMTLSCertPaths() (cert, key, ca string) {
 	certDir := os.Getenv("MTLS_CERT_DIR")
 	if certDir == "" {
-		certDir = "../../../nats/certs/csc" // Default to local certs (from mqtt-client/tests/functional)
+		certDir = "../../../event-bus/certs/csc" // Default to local certs (from mqtt-client/tests/functional)
 	}
 	return fmt.Sprintf("%s/client.pem", certDir),
 		fmt.Sprintf("%s/client-key.pem", certDir),

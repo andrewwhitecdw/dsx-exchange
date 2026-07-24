@@ -1,45 +1,70 @@
 # Copyright 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-.PHONY: add-license-headers check check-license-headers clean-e2e dummy-bms help install-e2e-prereqs skaffold-dev test test-dev third-party-licenses
+SHELL := /bin/bash
+.SHELLFLAGS := -euo pipefail -c
+
+MISE ?= mise
+export MISE_LOCKED := 1
+MISE_EXEC := $(MISE) exec --
+
+CHECK_TARGETS :=
+UNIT_TEST_TARGETS :=
+E2E_TEST_TARGETS :=
+E2E_FULL_TARGETS :=
+THIRD_PARTY_LICENSE_CHECK_TARGETS :=
+THIRD_PARTY_LICENSE_FIX_TARGETS :=
+include $(wildcard local/*/component.mk)
+
+.PHONY: add-license-headers check check-license-headers clean clean-e2e e2e e2e-full help install-e2e-prereqs license-check license-fix local-up preflight prepare-local-dependencies rebuild skaffold-dev skaffold-render test test-dev third-party-license-check third-party-licenses up
+
+preflight: ## Install the locked repository toolchain
+	$(MISE) install --locked
 
 add-license-headers: ## Add SPDX license headers across repository sources
-	bash scripts/license.sh fix
+	$(MISE_EXEC) bash scripts/license.sh fix
 
 check-license-headers: ## Verify SPDX license headers across repository sources
-	bash scripts/license.sh check
+	$(MISE_EXEC) bash scripts/license.sh check
 
-check: ## Run static validation checks
-	bash scripts/license.sh check
-	helm lint auth-callout/deploy
-	helm template --dependency-update --repository-config local/helm/repositories.yaml nats-event-bus deploy/nats-event-bus >/dev/null
-	helm lint deploy/nats-event-bus
+license-check: check-license-headers $(THIRD_PARTY_LICENSE_CHECK_TARGETS)
 
-clean-e2e: ## Delete local Kind clusters and generated e2e artifacts
-	$(MAKE) -C local clean
+license-fix: add-license-headers $(THIRD_PARTY_LICENSE_FIX_TARGETS)
 
-dummy-bms: ## Publish looping dummy BMS data to the local CSC MQTT broker
-	$(MAKE) -C local dummy-bms
+prepare-local-dependencies:
+	$(MISE_EXEC) bash local/infra/scripts/prepare-local-dependencies.sh
 
-install-e2e-prereqs: ## Install tools required by local Kind e2e workflows
-	$(MAKE) -C local install-e2e-prereqs
+check: prepare-local-dependencies license-check $(CHECK_TARGETS) ## Run static validation checks
 
-test: ## Run the full validation suite
-	$(MAKE) check
-	$(MAKE) -C auth-callout test
-	cd auth-callout/tests && go test -short ./...
-	cd local/mqtt-client && go test ./pkg/... ./internal/... ./cmd/...
-	cd local/mqttbs && go test ./...
-	$(MAKE) -C local test
+clean: ## Delete local Kind clusters and generated e2e artifacts
+	$(MISE_EXEC) $(MAKE) -C local clean
 
-test-dev: ## Run local e2e tests against an already running local stack
-	$(MAKE) -C local test-dev
+clean-e2e: clean
 
-skaffold-dev: ## Run Skaffold dev for the complete local dev stack
-	$(MAKE) -C local skaffold-dev
+local-up: ## Deploy the available components to the local Kind topology
+	$(MISE_EXEC) $(MAKE) -C local skaffold-run
 
-third-party-licenses: ## Regenerate third-party license inventory
-	$(MAKE) -C auth-callout third-party-licenses
+up: local-up
 
-help: ## Show this help message
-	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-28s %s\n", $$1, $$2}'
+rebuild: clean local-up
+
+e2e: local-up $(E2E_TEST_TARGETS) ## Deploy the local stack and run live validation
+
+e2e-full: local-up $(E2E_FULL_TARGETS) ## Run the complete local live-validation suite
+
+install-e2e-prereqs: preflight
+
+test: check $(UNIT_TEST_TARGETS) e2e ## Run the full validation suite
+
+test-dev: $(E2E_TEST_TARGETS) ## Run live validation against an existing local stack
+
+skaffold-dev: ## Run Skaffold dev for the complete local stack
+	$(MISE_EXEC) $(MAKE) -C local skaffold-dev
+
+skaffold-render: ## Render the complete local stack without applying it
+	$(MISE_EXEC) $(MAKE) -C local skaffold-render
+
+third-party-licenses: $(THIRD_PARTY_LICENSE_FIX_TARGETS) ## Regenerate third-party license inventories
+
+help: ## Show available repository targets
+	@grep -hE '^[a-zA-Z0-9_.-]+:.*?## .*$$' Makefile local/*/component.mk 2>/dev/null | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-28s %s\n", $$1, $$2}'
