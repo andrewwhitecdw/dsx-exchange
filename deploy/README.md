@@ -20,7 +20,7 @@ For architecture details (topology, topic spaces, federation), see [docs/archite
 ## Prerequisites
 
 - **Kubernetes**: 1.27+
-- **Helm**: 4.0+
+- **Helm**: 3.0+
 - Envoy Gateway operator (GatewayClass `eg`)
 - MetalLB or cloud LoadBalancer
 - cert-manager (for mTLS certificates)
