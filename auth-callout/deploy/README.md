@@ -5,7 +5,7 @@ This Helm chart deploys the auth-callout service for NATS authentication.
 ## Prerequisites
 
 - **Kubernetes**: 1.27+
-- **Helm**: 4.0+
+- **Helm**: 3.0+
 - **NATS server** with auth callout enabled ([NATS Auth Callout](https://docs.nats.io/running-a-nats-service/configuration/securing_nats/auth_callout))
 - **NKey seeds** for authentication (see [Generating NKeys](../README.md#generating-nkeys))
 - **Vault** (optional) for secret injection
