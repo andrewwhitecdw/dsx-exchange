@@ -33,7 +33,7 @@ global:
     cscEndpoint: ""  # e.g., "nats://172.18.200.1:7422" or "tls://csc-gateway:7422"
 
     # CSC accepting-side leafnode TLS
-    # The certificate files need to mounted into the nats container as volumes in the expected paths.
+    # The certificate files need to be mounted into the nats container as volumes in the expected paths.
     # https://docs.nats.io/running-a-nats-service/configuration/leafnodes/leafnode_conf
     cscLeafServerTLS: {}
       # Example (TLS-first handshake, NATS v2.10+):
@@ -44,7 +44,7 @@ global:
       # verify: true
 
     # CPC outbound remote leafnode TLS.
-    # The certificate files need to mounted into the nats container as volumes in the expected paths.
+    # The certificate files need to be mounted into the nats container as volumes in the expected paths.
     cpcLeafClientTLS: {}
       # Example:
       # handshake_first: true
