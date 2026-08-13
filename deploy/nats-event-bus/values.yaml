@@ -590,7 +590,8 @@ surveyor:
       cpu: 100m
       memory: 128Mi
   config:
-    servers: *natsInternalUrl
+    servers:
+      - *natsInternalUrl
     expectedServers: *natsClusterReplicas
     accounts: true
     # JetStream metrics via /jsz API (streams, consumers, storage)
