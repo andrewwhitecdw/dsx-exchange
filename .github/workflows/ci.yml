@@ -288,7 +288,10 @@ jobs:
 
   slack-notify:
     name: Slack Notification
-    if: github.ref == 'refs/heads/main' && always()
+    # Notify on completed runs (success or failure), but skip if the workflow
+    # was cancelled so we don't post a misleading status while jobs are still
+    # being aborted.
+    if: github.ref == 'refs/heads/main' && always() && !cancelled()
     needs:
       - commitlint
       - license-headers
